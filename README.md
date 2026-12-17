@@ -10,7 +10,7 @@
 
 **ARTEL**은 QA 에이전트가 Unity 게임을 플레이하고 테스트 케이스별 결과를 기록하는 도구입니다. 테스트 담당자는 Replay Studio에서 판정이 나온 순간으로 이동해 당시의 화면과 로그를 확인할 수 있습니다.
 
-[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [구현 코드](#qa-implementation) · [실험 결과](#qa-results) · [설치와 로컬 개발](#setup)
+[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [배포 아키텍처](#deployment) · [구현 코드](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
 
 ### 🎯 핵심 특징
 
@@ -64,6 +64,45 @@ sequenceDiagram
 | [artel-agent-server](artel-agent-server) | Python과 FastAPI를 이용한 게임 상태 관찰, 다음 행동과 테스트 결과 판단 |
 | [artel-sdk](artel-sdk) | Unity 상태 수집, 화면 캡처, 클릭과 키 입력 전달 |
 | [artel-cli](artel-cli) | 터미널에서 QA 실행과 결과 조회 |
+
+<a id="deployment"></a>
+
+## 🐳 배포 아키텍처
+
+[Docker Compose 구성](deploy/docker-compose.yml)은 한 대의 호스트에서 ARTEL을 직접 운영하는 환경을 기준으로 합니다. 점선은 이미지 배포, 실선은 실행 중인 서비스 사이의 통신을 나타냅니다.
+
+```mermaid
+flowchart TB
+    subgraph publish["이미지 빌드와 배포"]
+        CI["GitHub Actions"] -.->|Docker 이미지 게시| GHCR["GitHub Container Registry"]
+    end
+    Browser["브라우저"] -->|HTTP 8088| Proxy
+    subgraph host["자체 호스팅 · Docker Compose"]
+        Proxy["Caddy"] -->|화면| Console["Console · 8080"]
+        Proxy -->|API · OAuth · WebSocket| Orch["Orchestration · 8080"]
+        Proxy -->|서명된 파일 요청| Storage["MinIO · 9000"]
+        Orch -->|QA 실행 요청| Agent["Agent Server · 8000"]
+        Agent -->|내부 API · 8081| Orch
+        Orch --> DB["PostgreSQL · pgvector"]
+        Orch --> Cache["Valkey"]
+        Orch -->|화면 캡처 저장| Storage
+    end
+    GHCR -.->|Compose pull| host
+```
+
+### 이미지 버전과 실행 재현
+
+기본 구성은 `ghcr.io/project-artel`의 `console:develop`, `orchestration:develop`, `agent:develop`을 내려받습니다. [Agent Server 빌드 워크플로](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/.github/workflows/publish-container.yml#L41-L71)는 브랜치 이름과 40자리 커밋 SHA로 같은 이미지에 두 태그를 붙입니다. 과거 QA 실행에 사용한 에이전트를 다시 띄울 때는 실행 기록의 SHA로 빌드를 지정할 수 있습니다.
+
+### 외부 요청과 내부 통신
+
+브라우저는 콘솔 주소 하나로 접속합니다. [Caddy 라우팅 설정](deploy/docker-compose.yml#L207-L229)은 경로에 따라 요청을 전달합니다.
+
+| 요청 경로 | 대상과 처리 방식 |
+| --- | --- |
+| `/api/*`, `/oauth2/*`, `/login/oauth2/*`, `/ws/*` | Orchestration 서버의 8080 포트로 전달합니다. 에이전트가 쓰는 내부 API 포트 8081은 외부에 공개하지 않습니다. |
+| `/artel/*` | MinIO에 전달합니다. 서명 검증에 필요한 경로와 `Host` 헤더를 유지합니다. |
+| 그 외 경로 | Console에서 사용자 화면과 관리자 화면을 제공합니다. |
 
 <a id="qa-implementation"></a>
 
@@ -217,9 +256,25 @@ await channel.emit(
 
 ## 🚀 설치와 로컬 개발
 
-- **내 Unity 게임에 연결**하려면 [Unity SDK 설치 안내](https://github.com/project-artel/artel-sdk#install)를 따릅니다.
-- **ARTEL을 직접 운영**하려면 [Docker 설치 안내](deploy/README.md)를 따릅니다.
-- **이 저장소에서 개발**하려면 루트에서 submodule을 초기화한 뒤 [개발 명령어 안내](DEV_TOOL.md)를 확인합니다.
+### Docker로 실행
+
+Docker, Docker Compose 2.23.1 이상, OpenSSL과 `curl` 또는 `wget`이 필요합니다. 저장소 루트의 셸에서 [설치 스크립트](deploy/install.sh)를 실행해 별도 폴더에 설정 파일을 만든 뒤 컨테이너를 시작합니다.
+
+```sh
+ARTEL_DEPLOY_SOURCE_DIR="$PWD/deploy" sh deploy/install.sh --dir "$HOME/artel-local" --no-start
+cd "$HOME/artel-local"
+docker compose pull
+docker compose up -d
+docker compose ps
+```
+
+[로컬 콘솔](http://localhost:8088)에서 **첫 가입 계정이 관리자**가 됩니다. 외부 접속을 허용하기 전에 계정을 만들고 [관리자 설정](http://localhost:8088/admin/settings)에서 모델 제공자의 API 키를 등록하세요.
+
+> 설치 폴더의 `docker-compose.yml`에는 자동 생성된 비밀 키가 들어 있습니다. 저장소에 커밋하지 말고 별도로 백업하세요. 포트 변경과 중지 방법은 [Docker 설치 안내](deploy/README.md)를 참고하세요.
+
+### Unity 연결과 소스 개발
+
+[Unity SDK 설치 안내](https://github.com/project-artel/artel-sdk#install)에 따라 게임을 연결합니다. 서비스 소스를 직접 수정하려면 저장소 루트에서 서브모듈을 초기화하고 [개발 명령어 안내](DEV_TOOL.md)를 확인하세요.
 
 ```sh
 git submodule update --init --recursive
