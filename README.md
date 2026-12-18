@@ -10,7 +10,7 @@
 
 **ARTEL** — QA 에이전트가 Unity 게임을 플레이하고 케이스별 판정과 실행 기록을 남기는 테스트 도구
 
-[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [셀프 호스팅 배포](#deployment) · [핵심 설계](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
+[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [셀프 호스팅 배포](#deployment) · [핵심 설계](#qa-implementation) · [Docker 설치](#setup)
 
 ### 핵심 특징
 
@@ -85,7 +85,43 @@
 
 ## 핵심 설계
 
-### 1. 담당자가 수정한 판정을 다음 테스트에 반영
+<a id="qa-results"></a>
+
+### 1. 연쇄 실패를 줄이기 위한 테스트 순서 선택
+
+- **원인** — 고정 순서에서는 앞선 전투에 막히면 뒤의 테스트를 시작할 수 없어 미실행 항목까지 실패로 보고
+- **[자유 순서 실행](https://github.com/project-artel/artel-agent-server/blob/c5593ba59695754eead2934af993d0bc80213487/app/agents/qa/runner.py#L268-L301)** — 에이전트가 각 테스트의 시작 조건을 보고 실행 순서와 조작 방법을 선택
+- **[미도달 검사](https://github.com/project-artel/artel-agent-server/blob/c5593ba59695754eead2934af993d0bc80213487/app/agents/qa/tools/reporting_tools.py#L422-L450)** — 실패 보고 시 테스트 화면에 도달하지 못했을 가능성이 높으면 판정을 보류하고 케이스당 최대 두 번 재시도 요청
+
+[실행 순서 비교 실험](https://github.com/project-artel/artel-agent-server/pull/229) · 같은 모델과 게임 빌드에서 21개 케이스를 방식별 5회 실행하고 케이스별 마지막 판정을 정답과 대조
+
+| 측정 항목 | 고정 순서 `ORDERED` · 25단계 | 자유 순서 `FREE` · 21단계 |
+| --- | ---: | ---: |
+| 실행당 정답과 일치한 케이스 | 12.8개 | 15.2개 |
+| 통과할 케이스를 실패로 보고한 횟수 | 26건 | 9건 |
+| 미판정 | 0건 | 6건 |
+| 평균 실행 시간 | 7분 2초 | 9분 27초 |
+
+고정 순서에서 발생한 실패 오판 26건 중 18건이 첫 두 실행의 전투 구간에 집중됐고, 나머지 세 실행에서는 두 방식의 차이가 작았습니다.
+
+### 2. 화면 이력 축약으로 LLM 입력 비용 절감
+
+- **원인** — 조작할 때마다 반환된 화면 정보가 대화에 쌓여 다음 호출에도 반복 전송
+- **[화면 이력 축약](https://github.com/project-artel/artel-agent-server/blob/5c4ece1df69c9202cbc292092b2f1e543b02cba9/app/agents/qa/context.py#L159-L183)** — 프롬프트 앞부분을 매번 바꾸지 않도록 화면이 8개를 넘을 때만 최신 화면만 남기고 이전 화면은 짧은 참조로 일괄 대체
+- **[매크로 응답](https://github.com/project-artel/artel-agent-server/blob/5c4ece1df69c9202cbc292092b2f1e543b02cba9/app/agents/qa/tools/macro_tools.py#L108-L125)** — 중간 조작은 실행 내역만 기록하고 매크로가 멈추거나 끝날 때 화면을 한 번 첨부
+
+[입력 비용 비교 실험](https://github.com/project-artel/artel-agent-server/pull/212) · 모델, 프롬프트, 게임 빌드를 고정하고 24단계 시나리오를 버전별로 로컬에서 3회 실행
+
+| 측정 항목 | 기존 방식 `v16` | 화면 이력 축약 `v18` |
+| --- | ---: | ---: |
+| 호출당 평균 입력 토큰 | 94,257 | 35,543 |
+| 입력 캐시 적중률 | 97.3~98.6% | 91.5~93.9% |
+| 실행당 평균 비용 | $0.126 | $0.077 |
+| 의도한 실패 5건 중 발견한 수 | 5건, 5건, 5건 | 3건, 5건, 5건 |
+
+호출당 입력 토큰은 **62%**, 실행당 비용은 **39%** 줄었습니다. 이력을 축약한 직후에는 프롬프트 캐시를 재사용하지 못해 비용 감소 폭이 더 작았습니다.
+
+### 3. 담당자가 수정한 판정을 다음 테스트에 반영
 
 - **오판 사례** — 조합 영역이 열리지 않았는데도 버튼 클릭만으로 통과 판정
 - **[검토 기록 반영](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L257-L284)** — 다음 실행의 검증 단계에 이전 빌드, 에이전트 판정, 담당자 수정 판정과 사유를 함께 전달
@@ -101,49 +137,6 @@ def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
         {"ai_said": "passed", "person_decided": "failed", "note": "클릭만 하고 영역이 안 열렸다", "build": "1.0"}
     ]
 ```
-
-### 2. 통신 재시도와 재검증의 판정 이력 분리
-
-| 상황 | 서버 동작 |
-| --- | --- |
-| [시작 요청](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L86) 응답 유실 | 최초 요청의 UUID로 재시도해 중복 등록 방지 |
-| [판정 보고](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L65-L75) 중 통신 오류 | 같은 시도 ID와 내용으로 최초 전송 포함 최대 3회 시도 |
-| 같은 케이스 재검증 | 새 ID로 이전 기록 보존. 마지막 판정이 보류이면 실패 집계에서 제외 · [검증 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_case_evaluation.py#L124-L144) |
-
-[판정 저장 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L88-L95)
-
-<a id="qa-results"></a>
-
-## 실행 방식과 비용 비교
-
-### 테스트 순서에 따른 연쇄 실패
-
-- **문제** — 앞선 전투에서 막히면 이후 화면의 기능까지 실패로 보고
-- **[실행 순서 비교 실험](https://github.com/project-artel/artel-agent-server/pull/229)** — 같은 모델과 게임 빌드에서 케이스 21개를 방식별 5회 실행
-- **평가 방식** — 고정 순서 25단계, 자유 순서 21단계. 케이스별 마지막 판정을 정답과 대조
-
-| 측정 항목 | 고정 순서 `ORDERED` | 에이전트가 순서 선택 `FREE` |
-| --- | ---: | ---: |
-| 회당 정답과 일치한 케이스 | 12.8개 | 15.2개 |
-| 통과해야 하는데 실패로 보고한 횟수 | 26건 | 9건 |
-| 판정을 남기지 않은 횟수 | 0건 | 6건 |
-| 평균 실행 시간 | 7분 2초 | 9분 27초 |
-
-- **고정 순서** — 첫 두 실행의 전투 구간에서 실패 오판 18건 발생
-
-### 반복되는 게임 상태와 LLM 호출 비용
-
-- **문제** — 긴 시나리오에서 도구가 반환한 화면 정보가 대화 이력에 누적
-- **[입력 이력 정리 실험](https://github.com/project-artel/artel-agent-server/pull/212)** — 최근 화면만 유지하고 과거 화면은 짧은 참조로 대체. 매크로는 마지막 화면만 첨부
-- **측정 조건** — 동일한 24단계 시나리오를 버전별로 로컬에서 3회 실행
-
-| 측정 항목 | 기존 방식 `v16` | 화면 이력 정리 `v18` |
-| --- | ---: | ---: |
-| 호출당 평균 입력 토큰 | 94,257 | 35,543 |
-| 실행당 평균 비용 | $0.126 | $0.077 |
-| 의도한 실패 5개를 찾아낸 수 | 5, 5, 5 | 3, 5, 5 |
-
-- **평균 변화** — 호출당 입력 토큰 62%, 실행당 비용 39% 감소
 
 ## 테스트 설계
 
