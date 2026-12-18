@@ -10,7 +10,7 @@
 
 **ARTEL** — QA 에이전트가 Unity 게임을 플레이하고 케이스별 판정과 실행 기록을 남기는 테스트 도구
 
-[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [셀프 호스팅 배포](#deployment) · [핵심 설계](#qa-implementation) · [Docker 설치](#setup)
+[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [운영 배포](#deployment) · [핵심 설계](#qa-implementation) · [Docker 설치](#setup)
 
 ### 핵심 특징
 
@@ -58,28 +58,14 @@
 
 <a id="deployment"></a>
 
-## 셀프 호스팅 배포 아키텍처
+## 운영 배포 아키텍처
 
-- **[Docker Compose 구성](deploy/docker-compose.yml)** — 한 대의 호스트에 서비스와 저장소 배치
-- **점선** — 이미지 배포 · **실선** — 실행 중인 서비스 간 통신
+![Vercel이 웹 콘솔을 제공하고 Nginx Proxy Manager가 API와 WebSocket 요청을 Orchestration 서버로 전달하는 운영 배포 구성](docs/architecture/artel-deploy.svg)
 
-![GitHub Actions가 GHCR에 올린 이미지를 Docker Compose로 실행합니다. Caddy가 요청을 분배하고 Nginx가 콘솔 정적 파일을 제공합니다. Orchestration 서버가 Agent와 저장소를 연결합니다.](docs/architecture/artel-deploy.svg)
-
-### 이미지 버전과 실행 재현
-
-- **기본 이미지** — `ghcr.io/project-artel`의 `console:develop`, `orchestration:develop`, `agent:develop`
-- **[Agent Server 빌드 워크플로](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/.github/workflows/publish-container.yml#L41-L71)** — 동일 이미지에 브랜치 이름과 40자리 커밋 SHA 태그 부여
-- **재현** — 실행 기록의 SHA로 당시 에이전트 빌드 지정
-
-### 외부 요청과 내부 통신
-
-[Caddy 라우팅 설정](deploy/docker-compose.yml#L207-L229)
-
-| 요청 경로 | 대상과 처리 방식 |
-| --- | --- |
-| `/api/*`, `/oauth2/*`, `/login/oauth2/*`, `/ws/*` | Orchestration 8080 포트로 전달. 에이전트 전용 8081 포트는 외부 접근 차단 |
-| `/artel/*` | 서명 검증을 위해 경로와 `Host` 헤더를 유지해 MinIO로 전달 |
-| 그 외 경로 | [Nginx](https://github.com/project-artel/artel-home/blob/9e9d8cc71a303e371c4f304499bf861ed16380df/Dockerfile)가 artel-home의 사용자·관리자 화면 정적 파일 제공 |
+- **[웹 콘솔](https://github.com/project-artel/artel-home/blob/d0bf59f5a4e862a05e67f08bc2304580b90c8a92/vercel.json#L1-L17)** — Vercel에서 `artel.kr`과 `/console`의 정적 파일 제공
+- **[Nginx Proxy Manager](https://github.com/project-artel/artel-orchestration-server/blob/69fe2550e700832b1bdac1c1ba88ab3a90a92059/docs/deployment.md#L25-L56)** — API·로그인·WebSocket 요청을 Orchestration 서버의 8080 포트로 전달. 에이전트 전용 API는 Docker 내부망의 8081 포트에서만 처리
+- **[Orchestration 배포](https://github.com/project-artel/artel-orchestration-server/blob/69fe2550e700832b1bdac1c1ba88ab3a90a92059/Jenkinsfile#L164-L186)** — Jenkins가 커밋과 Docker 이미지 ID를 함께 기록. [운영 승인 후](https://github.com/project-artel/artel-orchestration-server/blob/69fe2550e700832b1bdac1c1ba88ab3a90a92059/ci/Jenkinsfile.cd#L54-L94) 더 최신 빌드가 있는지 다시 확인하고 검증한 이미지 배포
+- **[QA Agent 배포](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/Jenkinsfile#L49-L111)** — 테스트 통과 후 런타임 이미지를 빌드하고 Docker 내부망에 컨테이너 실행
 
 <a id="qa-implementation"></a>
 
@@ -138,6 +124,8 @@ def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
     ]
 ```
 
+- **[판정 이력 관리](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L95)** — 통신 재시도에는 같은 시도 ID를 사용하고, 같은 케이스를 다시 실행하면 새 ID를 발급해 이전 판정 보존
+
 ## 테스트 설계
 
 - **[WordVenture 벤치마크](benchmarks/README.md)** — 케이스 35개, 시나리오 4개
@@ -164,7 +152,9 @@ def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
 
 ## 설치와 로컬 개발
 
-### Docker로 실행
+### Docker로 셀프 호스팅
+
+[Docker Compose 구성](deploy/docker-compose.yml) · [Caddy 라우팅](deploy/docker-compose.yml#L207-L229)
 
 - **준비물** — Docker, Docker Compose 2.23.1 이상, OpenSSL, `curl` 또는 `wget`
 - **실행** — 루트에서 [설치 스크립트](deploy/install.sh)로 별도 폴더에 설정 파일 생성 후 컨테이너 시작
