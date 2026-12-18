@@ -16,7 +16,7 @@
 
 - **게임 조작** — Unity 상태와 화면을 읽고 클릭·키 입력으로 여러 장면에 걸친 테스트 수행
 - **판정 검토** — Replay Studio에서 케이스별 녹화 구간과 실행 로그 대조
-- **결함 보고** — 심각도, 기대 결과, 실제 동작과 재현 순서 기록
+- **[결함 보고](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/reporting_tools.py#L193-L203)** — 테스트 실패 시 이슈 자동 생성. 추가 결함은 `report_issue`로 심각도·기대 동작·실제 동작·재현 순서 기록
 - **Unity 연동** — Package Manager로 SDK 설치. 에디터와 개발 빌드에서 동작하며 출시 빌드에서는 제외
 
 <a id="qa-example"></a>
@@ -37,6 +37,12 @@
 ## 시스템 아키텍처
 
 ![콘솔에서 요청한 테스트를 Orchestration 서버가 QA Agent에 전달합니다. 에이전트는 서버를 통해 Unity SDK에 입력을 보내고 화면과 게임 상태를 조회합니다.](docs/architecture/artel-system.svg)
+
+### QA 에이전트 구조
+
+![LangChain 에이전트가 테스트 계획을 받아 도구를 호출하고 Orchestration 서버를 거쳐 Unity를 조작하며 화면을 관찰하는 구조](docs/architecture/artel-agent.svg)
+
+[실행 계획](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L293-L302) · [에이전트 실행](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L837-L887) · [도구 구성](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L47-L86) · [단계별 호출 제어](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L108-L112) · [매크로 실행](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/macro_tools.py#L605-L659)
 
 ### 기술 스택과 저장소 구조
 
@@ -79,65 +85,13 @@
 
 ## 핵심 설계
 
-### QA 에이전트 구조
+### 1. 담당자가 수정한 판정을 다음 테스트에 반영
 
-![LangChain 에이전트가 테스트 계획을 받아 도구를 호출하고 Orchestration 서버를 거쳐 Unity를 조작하며 화면을 관찰하는 구조](docs/architecture/artel-agent.svg)
+- **오판 사례** — 조합 영역이 열리지 않았는데도 버튼 클릭만으로 통과 판정
+- **[검토 기록 반영](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L257-L284)** — 다음 실행의 검증 단계에 이전 빌드, 에이전트 판정, 담당자 수정 판정과 사유를 함께 전달
+- **재판정** — 빌드가 바뀌면 이전 결함이 수정됐을 수 있어 현재 화면을 보고 판정
 
-- **[도구 구성](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L47-L86)** — 실행 설정에 따라 화면 캡처와 매크로 도구 추가
-- **[호출 제어](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L108-L112)** — 단계 제어 모드에서 [현재 단계에 허용된 도구](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L137-L165)만 실행
-
-[Agent Server의 공개 버전 `5050e2d`](https://github.com/project-artel/artel-agent-server/tree/5050e2d011f507bee28a119216b75594f8cea8aa)
-
-### 1. LLM에 현재 화면과 테스트 조건 전달
-
-- **[실행 계획을 만드는 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L293-L302)** — 시작 조건(`precondition`), 조작 방법(`test_step`), 기대 결과(`expected`) 추출
-- **초기 화면** — Unity가 전달한 화면을 [첫 메시지에 포함해](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L813-L814) 중복 조회 방지
-
-```python
-if channel.scene.pulse.seen or channel.scene.frames > 0:
-    first_message += "\n\n## Current screen\n\n" + ToolContext(channel, state, arch).answer("", [])
-```
-
-- **[러너의 에이전트 생성과 실행](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L837-L887)** — 모델에 도구와 시스템 프롬프트를 연결하고 `agent.astream`으로 진행 상황 수신
-- **실행 비교** — 모델, 프롬프트와 코드 버전을 메타데이터로 기록
-
-```python
-"metadata": {
-    "qa_try_id": channel.qa_try_id,
-    "model": config.model,
-    "language": config.language.value,
-    "prompt_version": config.prompt_version,
-    "agent_arch": config.agent_arch,
-    "agent_fingerprint": config.agent_fingerprint,
-    "git_sha": config.git_sha,
-},
-```
-
-### 2. 재시도와 재검증을 구분한 판정 저장
-
-| 상황 | 서버 동작 |
-| --- | --- |
-| [시작 요청](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L86) 응답 유실 | 최초 요청의 UUID로 재시도해 중복 등록 방지 |
-| [판정 보고](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L65-L75) 중 통신 오류 | 같은 시도 ID와 내용으로 최초 전송 포함 최대 3회 시도 |
-| 같은 케이스 재검증 | 새 ID로 이전 기록 보존. 마지막 판정이 보류이면 실패 집계에서 제외 · [검증 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_case_evaluation.py#L124-L144) |
-
-- **[판정 보고 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L88-L95)** — 시도 ID에 판정, 사유, 확인 항목과 증거 연결
-- **보고 성공** — 진행 중 목록에서 해당 케이스 제외
-
-```python
-attempt_id = self.attempts[case_id]
-async with httpx.AsyncClient(timeout=15) as client:
-    await self.post(client, f"case-attempts/{attempt_id}/report",
-        {"verdict": verdict, "reason": reason, "thought": thought, "checks": checks, "evidence": evidence, "usedKnowledgeIds": citations or [],
-         "usedCheats": used_cheats, "activeBehaviors": active_behaviors,
-         "rejectedKnowledgeIdCount": rejected_knowledge_id_count})
-self.attempts.pop(case_id, None)
-```
-
-### 3. 담당자 검토와 다음 실행의 재판정
-
-- **[검토 기록 테스트](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_human_review.py#L11-L39)** — 조합 영역이 열리지 않았는데도 에이전트가 통과로 보고한 사례
-- **다음 실행** — 담당자가 실패로 수정한 판정과 근거를 실행 계획에 포함
+[판정 이력 전달 테스트](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_human_review.py#L11-L39)
 
 ```python
 def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
@@ -148,40 +102,15 @@ def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
     ]
 ```
 
-- **[검토 기록을 읽는 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/runner.py#L257-L284)** — 검토 기능이 켜져 있고 해당 케이스에 기록이 있을 때만 이전 판정 전달
-- **재판정** — 과거 오판 사유를 참고하되 현재 빌드의 화면에서 기대 결과를 다시 확인
+### 2. 통신 재시도와 재검증의 판정 이력 분리
 
-### 4. 판정 이후 게임 조작법 기록
+| 상황 | 서버 동작 |
+| --- | --- |
+| [시작 요청](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L86) 응답 유실 | 최초 요청의 UUID로 재시도해 중복 등록 방지 |
+| [판정 보고](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L65-L75) 중 통신 오류 | 같은 시도 ID와 내용으로 최초 전송 포함 최대 3회 시도 |
+| 같은 케이스 재검증 | 새 ID로 이전 기록 보존. 마지막 판정이 보류이면 실패 집계에서 제외 · [검증 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_case_evaluation.py#L124-L144) |
 
-- **[도구별 실행 단계](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L155-L165)** — `lite`와 `full` 모드에서 테스트 판정과 조작법 기록을 별도 단계로 분리
-- **[`UPDATE_MEMORY`](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L288-L305)** — `record_knowledge`로 새 조작법을 저장하거나 `skip_memory_update`로 건너뛴 뒤 다음 단계로 이동
-
-- **매크로 재사용** — 반복 조작을 매크로로 묶고 [문법과 진입 함수 검사](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/developer_macro.py#L52-L87) 후 [`run_macro`로 실행](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/macro_tools.py#L605-L659)
-
-### 5. 발견한 결함을 재현 가능한 이슈로 등록
-
-- **QA 업무 반영** — 담당자의 테스트 순서와 보고서 양식에 맞춰 기대 결과, 실제 결과, 재현 순서를 이슈에 함께 기록
-- **테스트 실패** — 해당 케이스의 이슈 자동 생성
-- **추가 결함** — 에이전트가 심각도를 판단해 `report_issue`로 보고
-- **[보고 전 검사](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/reporting_tools.py#L154-L191)** — 빈 제목이나 허용하지 않는 심각도 값은 전송 전 수정 요청
-
-```python
-await channel.emit(
-    MessageType.ISSUE,
-    IssuePayload(
-        title=title,
-        severity=checked,
-        step=step,
-        expected=expected,
-        actual=actual,
-        reproduction=reproduction,
-    ),
-)
-```
-
-[이슈 전송 · reporting_tools.py L193–203](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/reporting_tools.py#L193-L203)
-
-- **담당자 검토** — 입력 형식 검사와 별도로 실제 결함의 심각도 확인
+[판정 저장 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L88-L95)
 
 <a id="qa-results"></a>
 
