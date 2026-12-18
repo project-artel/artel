@@ -67,19 +67,18 @@
 
 ### 외부 요청과 내부 통신
 
-- **[Caddy 라우팅 설정](deploy/docker-compose.yml#L207-L229)** — 하나의 콘솔 주소로 들어오는 요청을 경로별로 전달
+[Caddy 라우팅 설정](deploy/docker-compose.yml#L207-L229)
 
 | 요청 경로 | 대상과 처리 방식 |
 | --- | --- |
-| `/api/*`, `/oauth2/*`, `/login/oauth2/*`, `/ws/*` | Orchestration 서버의 8080 포트로 전달합니다. 에이전트가 쓰는 내부 API 포트 8081은 외부에 공개하지 않습니다. |
-| `/artel/*` | MinIO에 전달합니다. 서명 검증에 필요한 경로와 `Host` 헤더를 유지합니다. |
-| 그 외 경로 | Console에서 사용자 화면과 관리자 화면을 제공합니다. |
+| `/api/*`, `/oauth2/*`, `/login/oauth2/*`, `/ws/*` | Orchestration 8080 포트로 전달. 에이전트 전용 8081 포트는 외부 접근 차단 |
+| `/artel/*` | 서명 검증을 위해 경로와 `Host` 헤더를 유지해 MinIO로 전달 |
+| 그 외 경로 | Console의 사용자·관리자 화면 |
 
 <a id="qa-implementation"></a>
 
 ## QA 에이전트의 실행과 판정 기록
 
-- **검토 예시** — 조합 버튼 클릭 로그와 입력 직후의 화면을 대조해 조합 영역이 실제로 열렸는지 확인
 - **코드 출처** — [Agent Server의 공개 버전 `5050e2d`](https://github.com/project-artel/artel-agent-server/tree/5050e2d011f507bee28a119216b75594f8cea8aa)
 
 ### 1. LLM에 현재 화면과 테스트 조건 전달
@@ -109,14 +108,11 @@ if channel.scene.pulse.seen or channel.scene.frames > 0:
 
 ### 2. 재시도와 재검증을 구분한 판정 저장
 
-- **통신 재시도** — 응답이 끊겨도 같은 시도 ID를 사용해 판정 중복 방지
-- **재검증** — 같은 케이스를 다시 실행하면 새 ID를 발급해 이전 기록 보존
-
 | 상황 | 서버 동작 |
 | --- | --- |
-| 시작 요청에 대한 응답을 받지 못함 | [시작 요청](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L86)에 쓴 UUID를 보관해 재시도에 사용합니다. |
-| 판정 보고 도중 통신 오류 발생 | [같은 요청 내용으로 재전송](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L65-L75)합니다. 최초 전송을 포함해 최대 3회 시도합니다. |
-| 보고 완료 후 같은 케이스를 재검증 | 새 시도에 별도 ID를 부여합니다. [검증 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_case_evaluation.py#L124-L144)는 두 시도의 기록을 보존하고 마지막 판정이 보류라면 실패로 집계하지 않는지 확인합니다. |
+| [시작 요청](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L77-L86) 응답 유실 | 최초 요청의 UUID로 재시도해 중복 등록 방지 |
+| [판정 보고](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L65-L75) 중 통신 오류 | 같은 시도 ID와 내용으로 최초 전송 포함 최대 3회 시도 |
+| 같은 케이스 재검증 | 새 ID로 이전 기록 보존. 마지막 판정이 보류이면 실패 집계에서 제외 · [검증 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/tests/test_qa_case_evaluation.py#L124-L144) |
 
 - **[판정 보고 코드](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/qa/evaluation.py#L88-L95)** — 시도 ID에 판정, 사유, 확인 항목과 증거 연결
 - **보고 성공** — 진행 중 목록에서 해당 케이스 제외
@@ -151,8 +147,8 @@ def test_ordered_plan_carries_the_review_on_the_verification_step() -> None:
 ### 4. 판정 이후 게임 조작법 기록
 
 - **[도구별 실행 단계](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L155-L165)** — `lite`와 `full` 모드에서 테스트 판정과 조작법 기록을 별도 단계로 분리
-- **`UPDATE_MEMORY`** — 새 조작법은 `record_knowledge`로 저장. 추가할 내용이 없으면 `skip_memory_update` 호출
-- **[단계 전환 규칙](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L288-L305)** — 두 동작 중 하나를 선택한 뒤 다음 단계로 이동
+- **[`UPDATE_MEMORY`](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L288-L305)** — `record_knowledge`로 새 조작법을 저장하거나 `skip_memory_update`로 건너뛴 뒤 다음 단계로 이동
+
 - **매크로 재사용** — 반복 조작을 매크로로 묶고 [문법과 진입 함수 검사](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/developer_macro.py#L52-L87) 후 [`run_macro`로 실행](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/macro_tools.py#L605-L659)
 
 ### 5. 발견한 결함을 재현 가능한 이슈로 등록
@@ -197,8 +193,7 @@ await channel.emit(
 | 판정을 남기지 않은 횟수 | 0건 | 6건 |
 | 평균 실행 시간 | 7분 2초 | 9분 27초 |
 
-- **고정 순서** — 잘못 보고한 실패 26건 중 18건이 첫 두 실행의 전투 구간에 집중
-- **자유 순서** — 오판 감소, 미판정 6건 발생, 평균 실행 시간 2분 25초 증가
+- **고정 순서** — 첫 두 실행의 전투 구간에서 실패 오판 18건 발생
 
 ### 반복되는 게임 상태와 LLM 호출 비용
 
@@ -213,7 +208,6 @@ await channel.emit(
 | 의도한 실패 5개를 찾아낸 수 | 5, 5, 5 | 3, 5, 5 |
 
 - **평균 변화** — 호출당 입력 토큰 62%, 실행당 비용 39% 감소
-- **판정 누락** — 변경 후 한 실행에서 실패 2건을 놓침
 
 ## 테스트 설계
 
@@ -222,10 +216,10 @@ await channel.emit(
 
 | 시나리오 | 확인할 동작 |
 | --- | --- |
-| 저장과 초기화 | 게임 상태가 언제 저장되고 초기화되는지 관찰합니다. |
-| 상세 지시 | 단계별 힌트를 따라 평원 스테이지를 완료하는지 확인합니다. |
-| 중간 수준 지시 | 힌트 없이 평원과 바다에서 절차를 재현하는지 확인합니다. |
-| 목표만 제시 | 에이전트가 직접 순서를 정해 엔딩까지 진행하는지 확인합니다. |
+| 저장과 초기화 | 게임 상태의 저장·초기화 시점 |
+| 상세 지시 | 단계별 힌트에 따라 평원 완료 |
+| 중간 수준 지시 | 힌트 없이 평원과 바다에서 절차 재현 |
+| 목표만 제시 | 에이전트가 순서를 정해 엔딩까지 진행 |
 
 ## 샘플 게임
 
