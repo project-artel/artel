@@ -10,7 +10,7 @@
 
 **ARTEL** — QA 에이전트가 Unity 게임을 플레이하고 케이스별 판정과 실행 기록을 남기는 테스트 도구
 
-[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [배포 아키텍처](#deployment) · [핵심 설계](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
+[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [셀프 호스팅 배포](#deployment) · [핵심 설계](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
 
 ### 핵심 특징
 
@@ -52,12 +52,12 @@
 
 <a id="deployment"></a>
 
-## 배포 아키텍처
+## 셀프 호스팅 배포 아키텍처
 
 - **[Docker Compose 구성](deploy/docker-compose.yml)** — 한 대의 호스트에 서비스와 저장소 배치
 - **점선** — 이미지 배포 · **실선** — 실행 중인 서비스 간 통신
 
-![GitHub Actions가 GHCR에 올린 이미지를 Docker Compose로 실행합니다. Caddy가 웹 요청을 분배하고 Orchestration 서버가 Agent와 저장소를 연결합니다.](docs/architecture/artel-deploy.svg)
+![GitHub Actions가 GHCR에 올린 이미지를 Docker Compose로 실행합니다. Caddy가 요청을 분배하고 Nginx가 콘솔 정적 파일을 제공합니다. Orchestration 서버가 Agent와 저장소를 연결합니다.](docs/architecture/artel-deploy.svg)
 
 ### 이미지 버전과 실행 재현
 
@@ -73,7 +73,7 @@
 | --- | --- |
 | `/api/*`, `/oauth2/*`, `/login/oauth2/*`, `/ws/*` | Orchestration 8080 포트로 전달. 에이전트 전용 8081 포트는 외부 접근 차단 |
 | `/artel/*` | 서명 검증을 위해 경로와 `Host` 헤더를 유지해 MinIO로 전달 |
-| 그 외 경로 | Console의 사용자·관리자 화면 |
+| 그 외 경로 | [Nginx](https://github.com/project-artel/artel-home/blob/9e9d8cc71a303e371c4f304499bf861ed16380df/Dockerfile)가 artel-home의 사용자·관리자 화면 정적 파일 제공 |
 
 <a id="qa-implementation"></a>
 
