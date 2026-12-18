@@ -10,7 +10,7 @@
 
 **ARTEL** — QA 에이전트가 Unity 게임을 플레이하고 케이스별 판정과 실행 기록을 남기는 테스트 도구
 
-[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [배포 아키텍처](#deployment) · [구현 코드](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
+[ARTEL 서비스](https://artel.kr) · [실행 사례](#qa-example) · [시스템 구성](#architecture) · [배포 아키텍처](#deployment) · [핵심 설계](#qa-implementation) · [실험 결과](#qa-results) · [Docker 설치](#setup)
 
 ### 핵심 특징
 
@@ -77,9 +77,16 @@
 
 <a id="qa-implementation"></a>
 
-## QA 에이전트의 실행과 판정 기록
+## 핵심 설계
 
-- **코드 출처** — [Agent Server의 공개 버전 `5050e2d`](https://github.com/project-artel/artel-agent-server/tree/5050e2d011f507bee28a119216b75594f8cea8aa)
+### QA 에이전트 구조
+
+![LangChain 에이전트가 테스트 계획을 받아 도구를 호출하고 Orchestration 서버를 거쳐 Unity를 조작하며 화면을 관찰하는 구조](docs/architecture/artel-agent.svg)
+
+- **[도구 구성](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L47-L86)** — 실행 설정에 따라 화면 캡처와 매크로 도구 추가
+- **[호출 제어](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/__init__.py#L108-L112)** — 단계 제어 모드에서 [현재 단계에 허용된 도구](https://github.com/project-artel/artel-agent-server/blob/5050e2d011f507bee28a119216b75594f8cea8aa/app/agents/qa/tools/phase.py#L137-L165)만 실행
+
+[Agent Server의 공개 버전 `5050e2d`](https://github.com/project-artel/artel-agent-server/tree/5050e2d011f507bee28a119216b75594f8cea8aa)
 
 ### 1. LLM에 현재 화면과 테스트 조건 전달
 

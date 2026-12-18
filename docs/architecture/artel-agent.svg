@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="396" viewBox="0 0 1000 396" role="img" aria-labelledby="desc">
+<title id="desc">QA 러너가 테스트 케이스, 초기 화면과 검토 기록을 에이전트에 전달합니다. 에이전트는 Unity를 조작하고 화면을 다시 관찰하며 판정과 근거를 보고합니다.</title>
+<!-- Simple Icons 13.21.0 · https://github.com/simple-icons/simple-icons/tree/13.21.0/icons -->
+<defs><marker id="a" markerWidth="7" markerHeight="7" refX="7" refY="3.5" orient="auto"><path fill="#566470" d="M0 0L7 3.5L0 7Z"/></marker></defs>
+<rect width="1000" height="396" fill="white"/>
+<g font-family="Arial, Malgun Gothic, sans-serif">
+<rect x="20" y="73" width="207" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<text x="123.5" y="107" font-size="19" fill="#1e2b38" text-anchor="middle">테스트 케이스</text>
+<text x="123.5" y="133" font-size="16" fill="#465968" text-anchor="middle">초기 화면 · 검토 기록</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M227 113H323" marker-end="url(#a)"/>
+<text x="275" y="101" font-size="17" fill="#1e2b38" text-anchor="middle">실행 계획</text>
+<rect x="325" y="15" width="347" height="364" fill="none" stroke="#75818b" stroke-width="1.5"/>
+<text x="343" y="43" font-size="18" fill="#1e2b38" text-anchor="start">QA Agent Server</text>
+<rect x="351" y="73" width="295" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<path transform="translate(369 95) scale(1.50000)" fill="white" stroke="#226898" stroke-linejoin="round" stroke-width="1.25" d="M4 6L19 4L20 19L5 20ZM4 6L20 19M1 3H7V9H1ZM16 1H22V7H16ZM17 16H23V22H17ZM2 17H8V23H2Z"/>
+<text x="522.5" y="107" font-size="19" fill="#1e2b38" text-anchor="middle">LangChain 에이전트</text>
+<text x="522.5" y="133" font-size="16" fill="#465968" text-anchor="middle">LLM · 시스템 프롬프트</text>
+<rect x="351" y="250" width="295" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<path transform="translate(369 272) scale(1.50000)" fill="white" stroke="#374d61" stroke-linejoin="round" stroke-width="1.25" d="M1 3H23V21H1ZM5 8L10 12L5 16M12 16H19"/>
+<text x="522.5" y="284" font-size="19" fill="#1e2b38" text-anchor="middle">도구 실행</text>
+<text x="522.5" y="310" font-size="16" fill="#465968" text-anchor="middle">화면 조회 · 입력 · 매크로</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M423 153V249" marker-end="url(#a)"/>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M570 250V154" marker-end="url(#a)"/>
+<text x="406" y="207" font-size="17" fill="#566470" text-anchor="end">호출</text>
+<text x="587" y="207" font-size="17" fill="#566470" text-anchor="start">관찰</text>
+<rect x="762" y="250" width="217" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<path transform="translate(780 272) scale(1.50000)" fill="white" stroke="#374d61" stroke-linejoin="round" stroke-width="1.25" d="M2 3H22V10H2ZM2 14H22V21H2ZM5 6.5H7M5 17.5H7M13 6.5H19M13 17.5H19"/>
+<text x="894.5" y="284" font-size="19" fill="#1e2b38" text-anchor="middle">Orchestration</text>
+<text x="894.5" y="310" font-size="16" fill="#465968" text-anchor="middle">판정 · 사유 · 증거</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M672 278H761" marker-end="url(#a)"/>
+<text x="716.5" y="266" font-size="17" fill="#1e2b38" text-anchor="middle">도구 요청</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M761 302H672" marker-end="url(#a)"/>
+<text x="716.5" y="327" font-size="17" fill="#1e2b38" text-anchor="middle">응답</text>
+<rect x="762" y="73" width="217" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<path transform="translate(780 95) scale(1.50000)" fill="#24292e" d="m12.9288 4.2939 3.7997 2.1929c.1366.077.1415.2905 0 .3675l-4.515 2.6076a.4192.4192 0 0 1-.4246 0L7.274 6.8543c-.139-.0745-.1415-.293 0-.3675l3.7972-2.193V0L1.3758 5.5977V16.793l3.7177-2.1456v-4.3858c-.0025-.1565.1813-.2682.318-.1838l4.5148 2.6076a.4252.4252 0 0 1 .2136.3676v5.2127c.0025.1565-.1813.2682-.3179.1838l-3.7996-2.1929-3.7178 2.1457L12 24l9.6954-5.5977-3.7178-2.1457-3.7996 2.1929c-.1341.082-.3229-.0248-.3179-.1838V13.053c0-.1565.087-.2956.2136-.3676l4.5149-2.6076c.134-.082.3228.0224.3179.1838v4.3858l3.7177 2.1456V5.5977L12.9288 0Z"/>
+<text x="894.5" y="107" font-size="19" fill="#1e2b38" text-anchor="middle">Unity 게임</text>
+<text x="894.5" y="133" font-size="16" fill="#465968" text-anchor="middle">ARTEL SDK</text>
+<rect x="20" y="250" width="207" height="80" fill="#f8fafc" stroke="#7b8995" stroke-width="1.4"/>
+<text x="123.5" y="284" font-size="19" fill="#1e2b38" text-anchor="middle">조작법 저장소</text>
+<text x="123.5" y="310" font-size="16" fill="#465968" text-anchor="middle">게임별 지식 · 매크로</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M227 278H324" marker-end="url(#a)"/>
+<text x="275.5" y="266" font-size="17" fill="#1e2b38" text-anchor="middle">조작법</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M324 302H227" marker-end="url(#a)"/>
+<text x="275.5" y="327" font-size="17" fill="#1e2b38" text-anchor="middle">저장</text>
+<text x="498" y="356" font-size="16" fill="#566470" text-anchor="middle">판정 보고 · 조작법 기록</text>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M829 250V154" marker-end="url(#a)"/>
+<path fill="none" stroke="#566470" stroke-width="1.8" d="M912 153V249" marker-end="url(#a)"/>
+<text x="815" y="207" font-size="16" fill="#566470" text-anchor="end">입력</text>
+<text x="926" y="207" font-size="16" fill="#566470" text-anchor="start">화면</text>
+</g></svg>
